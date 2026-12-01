@@ -32,11 +32,16 @@ export class Mutex {
           return
         }
         key.unlocked = true
-        this.#keys.shift()
+        this.#keys.splice(this.#keys.indexOf(key), 1)
         if (this.#keys.length == 0) { // last lock
           this.#lock = undefined
         }
-        ourLockResolve()
+        if (key.timedOut) {
+          // A cancelled waiter still links the previous owner to the next waiter.
+          Promise.resolve(waitFor).then(ourLockResolve)
+        } else {
+          ourLockResolve()
+        }
       }
     }
     this.#keys.push(key)
@@ -51,7 +56,7 @@ export class Mutex {
         }
         timeoutResolve(true)
       }, timeout)
-      await Promise.race(timeoutPromise, waitFor)
+      await Promise.race([timeoutPromise, waitFor])
       if (key.timedOut == false) {
         // do not leave anything "hanging"
         clearTimeout(timeoutTimer)
